@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 
 import { createEditor } from './editor.js'
 import { pack, unpack } from './share.js'
@@ -20,8 +21,9 @@ renderer.toneMapping = THREE.NeutralToneMapping
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(AIR)
-const envFor = r => new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture
-const env = envFor(renderer)
+// what shiny things reflect: a blurred photograph of a loft, its window on the side of the living-room windows
+let loft = null, env = null
+const envFor = r => { const p = new THREE.PMREMGenerator(r), t = loft ? p.fromEquirectangular(loft) : p.fromScene(new RoomEnvironment(), .04); p.dispose(); return t.texture }
 const sun = new THREE.DirectionalLight(0xfff0dc, 2.6)
 sun.position.set(13, 17, 12); sun.target.position.set(2, 1, 5)
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 3
@@ -165,7 +167,7 @@ $('link').onclick = async () => {
 addEventListener('hashchange', () => location.reload())   // another link pasted into an open page
 
 const edit = createEditor({
-  scene, camera, canvas, renderer, env, envFor, floors, wake, tween,
+  scene, camera, canvas, renderer, get env() { return env }, envFor, floors, wake, tween,
   changed: link, inside: () => inside, busy: () => tweens.length > 0,
   isStatic: o => { for (let p = o; p; p = p.parent) if (p.userData.door) return false; return !o.userData.walk },
   toggled(on) {
@@ -250,7 +252,9 @@ addEventListener('resize', size)
 const tex = n => new THREE.TextureLoader().loadAsync(n + '.jpg').then(t => {
   t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t
 })
-Promise.all([new GLTFLoader().loadAsync('model.glb'), tex('lower'), tex('upper')]).then(([g, lower, upper]) => {
+const photo = new HDRLoader().loadAsync('textures/env.hdr').then(t => { t.mapping = THREE.EquirectangularReflectionMapping; loft = t }).catch(() => {})
+Promise.all([new GLTFLoader().loadAsync('model.glb'), tex('lower'), tex('upper'), photo]).then(([g, lower, upper]) => {
+  env = envFor(renderer)
   const light = { lower, upper }
   for (const name of ['lower', 'upper']) {
     const group = g.scene.getObjectByName(name), mats = new Map(), pts = []

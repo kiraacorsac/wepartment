@@ -1,6 +1,6 @@
 // The whole flat in a link: every piece and which doors are open, packed into bytes → base64url after the '#'.
 // Links live forever, so: only ever APPEND to these two lists, and bump VERSION if the layout of the bytes changes.
-const TYPES = ['sofa', 'corner', 'armchair', 'coffee', 'media', 'tv', 'table', 'round', 'chair', 'stool', 'desk', 'shelf', 'bed', 'single', 'night', 'dresser', 'wardrobe', 'mirror', 'kbase', 'kdraw', 'ksink', 'kstove', 'kwall', 'ktall', 'fridge', 'washer', 'toilet', 'vanity', 'shower', 'bath', 'rug', 'lamp', 'plant']
+const TYPES = ['sofa', 'corner', 'armchair', 'coffee', 'media', 'tv', 'table', 'round', 'chair', 'stool', 'desk', 'shelf', 'bed', 'single', 'night', 'dresser', 'wardrobe', 'mirror', 'kbase', 'kdraw', 'ksink', 'kstove', 'kwall', 'ktall', 'fridge', 'washer', 'toilet', 'vanity', 'shower', 'bath', 'rug', 'lamp', 'plant', 'low', 'kalax']
 const MATERIALS = ['matte', 'gloss', 'metal', 'chrome', 'glass', 'wood', 'grain', 'wicker', 'leather', 'concrete', 'fabric', 'knit', 'stone', 'travertine', 'terrazzo']
 const VERSION = 1
 

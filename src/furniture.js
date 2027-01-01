@@ -3,7 +3,7 @@
 // Slots: 0 primary, 1 secondary, 2 tertiary.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // ---------------------------------------------------------------- finishes
 // Scanned CC0 textures (see textures/SOURCES.md), divided by their own average colour so that the chosen colour stays the average.
@@ -31,11 +31,11 @@ export function ready(kind) {   // resolves once the scans of a material are the
   }))).then(l => (sets[kind].now = Object.fromEntries(l))).catch(() => { delete sets[kind]; return null })
 }
 export const loaded = kind => !TEX[kind] || !!sets[kind]?.now
-const LOOK = { matte: { roughness: .8 }, gloss: { roughness: .25, clearcoat: 1, clearcoatRoughness: .04 }, chrome: { metalness: 1, roughness: .07, env: 1.35 }, metal: { metalness: 1, roughness: .34, env: 1.3 }, glass: { roughness: .04, env: 1.2 },
+const LOOK = { matte: { roughness: .8 }, gloss: { roughness: .25, clearcoat: 1, clearcoatRoughness: .04 }, chrome: { metalness: 1, roughness: .07, env: 1.1 }, metal: { metalness: 1, roughness: .3, env: .85 }, glass: { roughness: .04, env: 1.2 },
   wood: { rough: .5 }, grain: { rough: .62 }, wicker: { rough: .6, bump: 1.4 }, leather: { rough: .45, bump: 1.6 }, concrete: { rough: .75 }, fabric: { roughness: 1, sheen: .12 }, knit: { roughness: 1, sheen: .18, bump: 1.2 },
   stone: { roughness: .16 }, travertine: { roughness: .35 }, terrazzo: { roughness: .2 } }
 export function finish([hex, kind], env, changed) {
-  const k = LOOK[kind], t = TEX[kind], m = new THREE.MeshPhysicalMaterial({ color: hex, envMap: env, envMapIntensity: k.env ?? .62, metalness: k.metalness ?? 0, roughness: k.roughness ?? k.rough, clearcoat: k.clearcoat ?? 0, clearcoatRoughness: k.clearcoatRoughness ?? 0 })
+  const k = LOOK[kind], t = TEX[kind], m = new THREE.MeshPhysicalMaterial({ color: hex, envMap: env, envMapIntensity: k.env ?? .8, metalness: k.metalness ?? 0, roughness: k.roughness ?? k.rough, clearcoat: k.clearcoat ?? 0, clearcoatRoughness: k.clearcoatRoughness ?? 0 })
   if (k.sheen) { m.sheen = k.sheen; m.sheenRoughness = .6; m.sheenColor.set(hex).lerp(new THREE.Color(0xffffff), .4) }
   if (kind === 'glass') { m.transparent = true; m.opacity = .32; m.depthWrite = false; m.side = THREE.DoubleSide }
   m.userData = { o: m.opacity, glass: kind === 'glass' }
@@ -69,6 +69,13 @@ class Kit {
   b(s, x, y, z, w, h, d, r = 0) {
     w = Math.max(w, .001); h = Math.max(h, .001); d = Math.max(d, .001); r = Math.min(r, w / 2.01, h / 2.01, d / 2.01)
     this.put(s, (r > .002 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d)).translate(x, y + h / 2, z), [w, h, d])
+  }
+  // slab with corners rounded in plan (radius r) and slightly eased edges
+  slab(s, x, y, z, w, h, d, r) {
+    const e = Math.min(.004, h / 4), W = w / 2 - e, D = d / 2 - e; r = Math.max(.002, Math.min(r, w / 2, d / 2) - e); const p = new THREE.Shape()
+    p.moveTo(-W + r, -D).absarc(W - r, -D + r, r, -Math.PI / 2, 0).absarc(W - r, D - r, r, 0, Math.PI / 2).absarc(-W + r, D - r, r, Math.PI / 2, Math.PI).absarc(-W + r, -D + r, r, Math.PI, Math.PI * 1.5)
+    const g = new THREE.ExtrudeGeometry(p, { depth: h - 2 * e, bevelSize: e, bevelThickness: e, bevelSegments: 2, curveSegments: 14 }).rotateX(-Math.PI / 2).translate(x, y + e, z)
+    this.put(s, toCreasedNormals(g, .6), [w, h, d])
   }
   // vertical (elliptic) cylinder: bottom/top radius, z radius factor
   c(s, x, y, z, r0, h, r1 = r0, kz = 1) { this.put(s, new THREE.CylinderGeometry(r1, r0, h, 40).scale(1, 1, kz).translate(x, y + h / 2, z), [0, h, 0]) }
@@ -144,6 +151,10 @@ const add = (id, fam, build, w, d, h, o = {}) => { def[id] = { id, fam, build, w
 add('table', 'table', table, 1.6, .9, .75, S(0, 1))
 add('round', 'table', (k, w, d, h) => { const z = d / w; k.c(0, 0, h - .03, 0, w / 2, .03, w / 2, z); k.c(1, 0, .03, 0, .05, h - .06, .035); k.c(1, 0, 0, 0, w * .28, .03, w * .26, z) }, 1, 1, .75, S(0, 1))
 add('coffee', 'table', (k, w, d, h) => { k.b(0, 0, h - .03, 0, w, .03, d, .006); k.legs(1, w, d, h - .03, .035, .01); k.b(2, 0, h * .32, 0, w - .09, .02, d - .09) }, .9, .55, .4)
+add('low', 'low', (k, w, d, h) => {
+  const t = Math.min(.03, h * .2), r = Math.min(.12, w * .2, d * .2), i = r * .3 + .035; k.slab(0, 0, h - t, 0, w, t, d, r)
+  for (const x of [-1, 1]) for (const z of [-1, 1]) k.c(1, x * (w / 2 - i - .02), 0, z * (d / 2 - i - .02), .014, h - t, .023)
+}, 1, .6, .35, S(0, 1))
 add('desk', 'table', (k, w, d, h) => { const c = Math.min(.42, w * .4); k.b(0, 0, h - .03, 0, w, .03, d, .005); k.b(1, -w / 2 + .02, 0, 0, .03, h - .03, d - .06); k.b(1, w / 2 - c / 2 - .01, .05, -.02, c, h - .08, d - .08); for (let i = 0; i < 3; i++) k.b(2, w / 2 - c / 2 - .01, .06 + i * (h - .1) / 3, d / 2 - .055, c - .01, (h - .1) / 3 - .008, .018); k.b(1, -c / 2, h * .5, -d / 2 + .05, w - c - .04, h * .4, .018) }, 1.4, .7, .74, { wall: true })
 add('chair', 'chair', (k, w, d, h) => { const s = Math.min(.46, h * .58); k.b(0, 0, s - .05, .01, w, .05, d - .03, .02); k.b(0, 0, s + (h - s) * .35, -d / 2 + .02, w - .02, (h - s) * .65, .035, .015); k.legs(1, w, d, s - .05, .035, .01, true); for (const i of [-1, 1]) k.b(1, i * (w / 2 - .05), s - .04, -d / 2 + .02, .025, (h - s) * .6, .022) }, .46, .52, .82, S(0, 1))
 add('stool', 'chair', (k, w, d, h) => { k.c(0, 0, h - .05, 0, w / 2 - .01, .05, w / 2, d / w); k.legs(1, w * .92, d * .92, h - .05, .03, .02, true); k.b(1, 0, h * .3, -d * .4, w * .76, .018, .018); k.b(1, 0, h * .3, d * .4, w * .76, .018, .018) }, .4, .4, .65, S(0, 1))
@@ -156,6 +167,13 @@ add('night', 'store', drawers(true, .2), .45, .4, .5, { wall: true })
 add('dresser', 'store', drawers(true, .24), 1.2, .45, .85, { wall: true })
 add('wardrobe', 'store', wardrobe, 1.5, .6, 2.2, { wall: true })
 add('shelf', 'store', (k, w, d, h) => { const n = span(h, .36); for (const i of [-1, 1]) k.b(0, i * (w / 2 - .011), 0, 0, .022, h, d); for (let i = 0; i <= n; i++) k.b(0, 0, i ? i * (h - .022) / n : .0, 0, w - .044, .022, d - .002); k.b(1, 0, .01, -d / 2 + .006, w - .044, h - .02, .008) }, .8, .3, 1.9, { wall: true, used: [0, 1] })
+// cube shelf: 33.5 cm compartments, thick frame, thin dividers; resizing adds or removes compartments
+add('kalax', 'cubes', (k, w, d, h) => {
+  const T = .041, t = .016, n = span(w - 2 * T + t, .351), m = span(h - 2 * T + t, .351), cw = (w - 2 * T + t) / n, ch = (h - 2 * T + t) / m
+  for (const i of [-1, 1]) { k.b(0, i * (w / 2 - T / 2), 0, 0, T, h, d); k.b(0, 0, i < 0 ? 0 : h - T, 0, w - 2 * T, T, d) }
+  for (let i = 1; i < n; i++) k.b(1, -w / 2 + T - t / 2 + i * cw, T, 0, t, h - 2 * T, d - .004)
+  for (let i = 0; i < n; i++) for (let j = 1; j < m; j++) k.b(1, -w / 2 + T - t / 2 + (i + .5) * cw, T - t + j * ch, 0, cw - t, t, d - .004)
+}, .77, .39, 1.47, { wall: true, used: [0, 1] })
 add('media', 'store', drawers(true, .5), 1.6, .4, .45, { wall: true })
 add('tv', 'tv', (k, w, d, h) => { k.b(0, 0, 0, -.004, w, h, Math.max(.01, d - .008), .006); k.b(1, 0, .01, d / 2 - .004, w - .02, h - .02, .004) }, 1.23, .06, .71, { e: .95, wall: true, used: [0, 1] })
 add('kbase', 'kitchen', (k, w, d, h) => { base(k, w, d, h); k.fronts(0, 2, w, .1, h - .045, d / 2 - .04, span(w, .5), 1, true); top(k, w, d, h) }, .6, .6, .9, { wall: true })
@@ -191,12 +209,12 @@ add('plant', 'plant', (k, w, d, h) => {
 }, .6, .6, 1.2)
 add('rug', 'rug', (k, w, d, h) => { const b = Math.min(.09, w / 5, d / 5); for (const s of [-1, 1]) { k.b(1, 0, 0, s * (d - b) / 2, w, h, b); k.b(1, s * (w - b) / 2, 0, 0, b, h, d - 2 * b) } k.b(0, 0, 0, 0, w - 2 * b, h, d - 2 * b) }, 2.2, 1.5, .012, { flat: true, used: [0, 1] })
 export const CATALOG = def
-export const GROUPS = [['sofa', 'corner', 'armchair', 'coffee', 'media', 'tv'], ['table', 'round', 'chair', 'stool', 'desk', 'shelf'], ['bed', 'single', 'night', 'dresser', 'wardrobe', 'mirror'], ['kbase', 'kdraw', 'ksink', 'kstove', 'kwall', 'ktall', 'fridge', 'washer'], ['toilet', 'vanity', 'shower', 'bath'], ['rug', 'lamp', 'plant']]
+export const GROUPS = [['sofa', 'corner', 'armchair', 'coffee', 'low', 'tv', 'media', 'shelf', 'kalax'], ['table', 'round', 'chair', 'stool', 'desk'], ['bed', 'single', 'night', 'dresser', 'wardrobe', 'mirror'], ['kbase', 'kdraw', 'ksink', 'kstove', 'kwall', 'ktall', 'fridge', 'washer'], ['toilet', 'vanity', 'shower', 'bath'], ['rug', 'lamp', 'plant']]
 export const FINISHES = {
   table: [OAK, INK, OAK], chair: [WALNUT, INK, INK], soft: [['#6f8287', 'fabric'], ['#849599', 'fabric'], WALNUT], bed: [OAK, ['#f1efea', 'fabric'], ['#8b9a86', 'fabric']],
   store: [OAK, WHITE, INK], tv: [INK, BLACK, INK], kitchen: [['#dfe1dc', 'matte'], ['#d9d7d2', 'stone'], ['#3a3f42', 'metal']], appliance: [['#e9ebec', 'gloss'], INK, STEEL],
   bath: [LAQ, LAQ, STEEL], bathunit: [OAK, LAQ, STEEL], shower: [LAQ, ['#cfe0e2', 'glass'], STEEL], mirror: [OAK, ['#f4f7f8', 'chrome'], INK],
-  lamp: [['#efe6d2', 'fabric'], INK, INK], plant: [['#4f7350', 'leather'], ['#b8664a', 'matte'], ['#3b2d24', 'matte']], rug: [['#c9b79c', 'knit'], ['#a8553f', 'knit'], INK]
+  lamp: [['#efe6d2', 'fabric'], INK, INK], plant: [['#4f7350', 'leather'], ['#b8664a', 'matte'], ['#3b2d24', 'matte']], rug: [['#bdb27c', 'wicker'], ['#2f3b33', 'fabric'], INK], low: [OAK, OAK, INK], cubes: [WHITE, WHITE, INK]
 }
 
 // three merged geometries, one per slot (null when unused)
@@ -226,13 +244,14 @@ function shoot(obj, size, dir, pad = 1.06) {
   cam.left = cam.bottom = -m * pad; cam.right = cam.top = m * pad; cam.near = .1; cam.far = 30; cam.updateProjectionMatrix()
   scene.add(obj); r.render(scene, cam); scene.remove(obj); return r.domElement.toDataURL()
 }
+const lit = m => { m.envMapRotation.y = 2.4; return m }   // in the pictures the window is behind the camera
 let studio_env = () => null
 export const setStudioEnv = f => { studio_env = f }
 const FRONT = new THREE.Vector3(.62, .55, 1).normalize()
 export async function picture(type) {
   await Promise.all(FINISHES[def[type].fam].map(f => ready(f[1])))
   const t = def[type], g = new THREE.Group(), fin = FINISHES[t.fam]
-  geometry(type, t.w, t.d, t.h).forEach((x, i) => x && g.add(new THREE.Mesh(x, finish(fin[i], open().env))))
+  geometry(type, t.w, t.d, t.h).forEach((x, i) => x && g.add(new THREE.Mesh(x, lit(finish(fin[i], open().env)))))
   const url = shoot(g, 144, FRONT); g.children.forEach(m => { m.geometry.dispose(); m.material.dispose() }); return url
 }
 const ball = new THREE.SphereGeometry(.17, 48, 32)
@@ -240,5 +259,5 @@ const balls = {}, ZOOM = { fabric: .3, knit: .28, wicker: .5, leather: .35, meta
 export function swatch(fin) {
   const t = TEX[fin[1]], id = t ? fin[1] : 'plain'; let ballUV = balls[id]
   if (!ballUV) { ballUV = balls[id] = metricUV(ball.clone(), 0); const u = ballUV.attributes.uv; if (t) for (let i = 0; i < u.array.length; i++) u.array[i] *= t.m * (ZOOM[fin[1]] ?? .45) / .34 }
-  const mt = finish(fin, open().env), m = new THREE.Mesh(ballUV, mt); mt.normalScale.multiplyScalar(1.6); const url = shoot(m, 104, FRONT, .7); m.material.dispose(); return url
+  const mt = lit(finish(fin, open().env)), m = new THREE.Mesh(ballUV, mt); mt.normalScale.multiplyScalar(1.6); const url = shoot(m, 104, FRONT, .7); m.material.dispose(); return url
 }

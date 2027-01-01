@@ -13,3 +13,5 @@ All scans come from https://ambientcg.com and are CC0 1.0 (public domain). Colou
 | travertine | Travertine009 |
 | terrazzo | Terrazzo013 |
 | metal | Metal009 |
+
+`env.hdr` is a small, blurred and turned copy of [Brown Photostudio 02](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven, CC0 1.0.

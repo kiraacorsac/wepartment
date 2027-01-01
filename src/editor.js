@@ -8,7 +8,7 @@ const COLORS = ['#f3f2ee', '#cfcdc6', '#8c9092', '#4a5054', '#1d2022', '#bb956a'
 const MIN = .02, MAX = 6, rad = Math.PI / 180, mod = (a, n) => ((a % n) + n) % n
 
 export function createEditor(app) {
-  const { scene, camera, canvas, env, floors, wake, tween } = app
+  const { scene, camera, canvas, floors, wake, tween } = app
   setStudioEnv(app.envFor)
   const rooms = {}, items = [], recent = {}, ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), DOWN = new THREE.Vector3(0, -1, 0)
   for (const f of ['lower', 'upper']) { rooms[f] = new THREE.Group(); scene.add(rooms[f]) }
@@ -47,7 +47,7 @@ export function createEditor(app) {
   }
   function paint(it, only) {
     for (let i = 0; i < 3; i++) if (only === undefined || only === i) {
-      it.mats[i]?.dispose(); const m = it.mats[i] = it.mesh[i].material = finish(it.c[i], env, wake)
+      it.mats[i]?.dispose(); const m = it.mats[i] = it.mesh[i].material = finish(it.c[i], app.env, wake)
       it.mesh[i].castShadow = !m.userData.glass; it.mesh[i].receiveShadow = true
     }
     wake()
@@ -420,7 +420,7 @@ export function createEditor(app) {
       for (const f in rooms) { walk[f] = []; wall[f] = []; floors[f].group.updateMatrixWorld(true); floors[f].group.traverse(o => { if (o.isMesh) (o.userData.walk ? walk : app.isStatic(o) ? wall : { [f]: [] })[f].push(o) }) }
       let saved = []; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? [] } catch {}
       saved = Array.isArray(saved) ? saved.filter(sane) : []
-      ;(shared ? shared.filter(sane) : saved).forEach(s => { make(s); recent[CATALOG[s.t].fam] = s.c.map(c => [...c]) })
+      ;(shared ? shared.filter(sane) : saved).forEach(s => { make(s); if (s.t !== 'rug') recent[CATALOG[s.t].fam] = s.c.map(c => [...c]) })   // a new rug starts as tatami
       // own layout stays in storage until something is changed here, and one undo away after that
       const own = JSON.stringify(saved), now = JSON.stringify(items.map(plain)); past = shared && saved.length && own !== now ? [own, now] : [now]; at = past.length - 1; $('undo').disabled = !at; $('redo').disabled = true; $('furnish').hidden = false
     }
