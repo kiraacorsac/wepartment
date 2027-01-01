@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { createEditor } from './editor.js'
+import { pack, unpack } from './share.js'
 
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
@@ -32,7 +33,7 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -.36; ground.receiveShadow
 const ring = new THREE.Mesh(new THREE.RingGeometry(.15, .18, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }))
 ring.visible = false; scene.add(ring)
 
-const camera = new THREE.PerspectiveCamera(28, 1, .05, 300)
+const camera = new THREE.PerspectiveCamera(28, 1, .5, 300)
 const orbit = new OrbitControls(camera, canvas)
 orbit.enableDamping = !calm; orbit.maxPolarAngle = 1.5; orbit.minDistance = 4; orbit.maxDistance = 90
 orbit.autoRotate = !calm; orbit.autoRotateSpeed = .5
@@ -55,7 +56,7 @@ const DIR = (innerWidth < innerHeight ? new THREE.Vector3(.38, 1.05, .8) : new T
 const probe = new THREE.PerspectiveCamera()
 function frame(dir) {   // fit the visible floors into the part of the screen above the buttons
   const pts = Object.values(floors).filter(f => f.on).flatMap(f => f.pts), target = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3())
-  const pad = edit.insets(), L = -1 + 2 * pad.l / innerWidth + .12, R = 1 - 2 * pad.r / innerWidth - .12, LO = -1 + 2 * (130 + pad.b) / innerHeight, HI = .9, ty = Math.tan(THREE.MathUtils.degToRad(14)), v = new THREE.Vector3()
+  const pad = edit.insets(), L = -1 + 2 * pad.l / innerWidth + .12, R = 1 - 2 * pad.r / innerWidth - .12, LO = -1 + 2 * (176 + pad.b) / innerHeight, HI = .9, ty = Math.tan(THREE.MathUtils.degToRad(14)), v = new THREE.Vector3()
   probe.fov = 28; probe.aspect = camera.aspect; probe.updateProjectionMatrix(); let d = 30
   for (let i = 0; i < 12; i++) {
     probe.position.copy(target).addScaledVector(dir, d); probe.lookAt(target); probe.updateMatrixWorld()
@@ -101,7 +102,7 @@ function stepTo(p) {
   const from = camera.position.clone(), to = p.clone(); to.y += EYE
   if (!inside) {
     home = { pos: from.clone(), target: orbit.target.clone() }
-    inside = true; orbit.enabled = orbit.autoRotate = false; canvas.focus({ preventScroll: true })
+    inside = true; camera.near = .05; orbit.enabled = orbit.autoRotate = false; canvas.focus({ preventScroll: true })
     setFloor('upper', true, false); setFloor('lower', true, false)
     $('upper').hidden = $('lower').hidden = true; $('out').hidden = false
     const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'), p0 = e.x, y0 = e.y; let dy = open(to) - y0; dy = Math.atan2(Math.sin(dy), Math.cos(dy))
@@ -127,7 +128,7 @@ function leave() {
   tween(1300, k => {
     camera.position.lerpVectors(from, home.pos, k); camera.quaternion.slerpQuaternions(q, q1, k)
     camera.fov = fov + (28 - fov) * k; camera.updateProjectionMatrix()
-  }, () => { inside = false; orbit.target.copy(home.target); orbit.enabled = true; orbit.update() })
+  }, () => { inside = false; camera.near = .5; camera.updateProjectionMatrix(); orbit.target.copy(home.target); orbit.enabled = true; orbit.update() })
 }
 $('out').onclick = leave
 
@@ -145,12 +146,27 @@ function pick(e) {
 }
 function swing(d) {
   d.open = !d.open; const a = d.node.rotation.y, b = d.open ? d.a1 : d.a0
-  tween(700, k => { d.node.rotation.y = a + (b - a) * k })
+  tween(700, k => { d.node.rotation.y = a + (b - a) * k }); link()
 }
+
+// ---- the link that carries everything
+let built = ''   // the doors as they are in the model
+const ajar = () => doors.map(d => d.open)
+function link() {
+  const items = edit.items, plain = !items.length && ajar().join() === built, url = location.origin + location.pathname + (plain ? '' : '#' + pack(items, ajar()))
+  try { history.replaceState(null, '', url) } catch {}   // Safari limits how often
+  $('url').value = url; $('link').classList.remove('copied')
+}
+$('link').onclick = async () => {
+  const u = $('url'); u.focus({ preventScroll: true }); u.setSelectionRange(0, u.value.length)
+  let ok = true; try { await navigator.clipboard.writeText(u.value) } catch { ok = document.execCommand('copy') }
+  if (ok) { $('link').classList.add('copied'); clearTimeout(link.t); link.t = setTimeout(() => $('link').classList.remove('copied'), 1600) }
+}
+addEventListener('hashchange', () => location.reload())   // another link pasted into an open page
 
 const edit = createEditor({
   scene, camera, canvas, renderer, env, envFor, floors, wake, tween,
-  inside: () => inside, busy: () => tweens.length > 0,
+  changed: link, inside: () => inside, busy: () => tweens.length > 0,
   isStatic: o => { for (let p = o; p; p = p.parent) if (p.userData.door) return false; return !o.userData.walk },
   toggled(on) {
     orbit.autoRotate = false
@@ -263,7 +279,10 @@ Promise.all([new GLTFLoader().loadAsync('model.glb'), tex('lower'), tex('upper')
     })
     floors[name] = { group, mats: [...mats.values()], on: true, k: 1, pts }
   }
-  scene.add(g.scene); edit.load(); size()
+  scene.add(g.scene); built = ajar().join()
+  const shared = location.hash.length > 1 ? unpack(location.hash.slice(1)) : null
+  if (shared?.doors.length === doors.length) doors.forEach((d, i) => { d.open = shared.doors[i]; d.node.rotation.y = d.open ? d.a1 : d.a0 })
+  edit.load(shared?.items); link(); size()
   const f = frame(DIR); camera.position.copy(f.pos); orbit.target.copy(f.target); orbit.update()
   document.body.classList.add('ready'); wake()
 }).catch(e => { document.body.classList.add('flat'); console.error(e) })

@@ -17,8 +17,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--air)}
 body.flat{background:var(--air) url(preview.jpg) center/contain no-repeat}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;transition:opacity .9s}
 .ready canvas{opacity:1}
-nav{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));width:96px;height:88px;margin-left:-48px;opacity:0;transition:opacity .4s}
-.ready nav{opacity:1}
+nav{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));width:96px;height:88px;margin-left:-48px;opacity:0;transition:opacity .4s}
+.ready nav,.ready #link{opacity:1}
+#link{position:fixed;z-index:1;left:50%;transform:translateX(-50%);width:min(380px,calc(100% - 580px));min-width:250px;bottom:calc(20px + env(safe-area-inset-bottom));height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:8px;border-radius:22px;background:#fff;color:var(--ink);cursor:pointer;opacity:0;transition:opacity .4s;-webkit-tap-highlight-color:transparent}
+#link button{flex:none;width:24px;height:24px;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+#link svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#link input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:inherit;font:16px/1 system-ui,sans-serif;text-overflow:ellipsis;cursor:pointer;outline:none}
+#link.copied .chain,#link:not(.copied) .tick{display:none}
+#link:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 nav button{position:absolute;left:0;width:96px;height:44px;padding:0;border:0;background:none;cursor:pointer;color:var(--ink);-webkit-tap-highlight-color:transparent}
 #upper{top:0}#lower{top:44px}#out{inset:0;height:88px}
 nav svg{display:block;margin:auto;overflow:visible}
@@ -63,7 +69,8 @@ button:disabled{opacity:.35;cursor:default}
 #ghost{position:fixed;left:0;top:0;width:72px;height:72px;z-index:5;pointer-events:none}
 @media (max-width:759px){
 .editing{--lift:236px}
-nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px))!important}
+#link{left:76px;right:20px;width:auto;min-width:0;transform:none}.editing #link{display:none}
+.editing nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift))}
 #undo{right:68px}
 #tray,#card{left:0;right:0;top:auto;bottom:0;width:auto;height:calc(236px + env(safe-area-inset-bottom));max-height:none;border-radius:16px 16px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 #tray{display:flex;overflow:auto hidden}
@@ -92,6 +99,7 @@ nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px))!important}
 <button id="furnish" class="disc" aria-label="Furnish" aria-pressed="false" hidden><svg class="sofa" viewBox="0 0 24 24"><path d="M6 11V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M3 12.500a1.800 1.800 0 0 1 3.600 0V14h10.800v-1.500a1.800 1.800 0 0 1 3.600 0V18H3ZM5 18v2M19 18v2"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="m5 13 4.500 4.500L19 7"/></svg></button>
 <button id="undo" class="disc" aria-label="Undo" hidden><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button>
 <button id="redo" class="disc" aria-label="Redo" hidden><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></svg></button>
+<div id="link"><button aria-label="Copy link"><svg class="chain" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3.500-3.500a4 4 0 0 0-5.700-5.700L12 6.300M14 10a4 4 0 0 0-5.700 0l-3.500 3.500a4 4 0 0 0 5.700 5.700L12 17.700"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="m5 13 4.500 4.500L19 7"/></svg></button><input id="url" readonly tabindex="-1" aria-label="Link to this layout"></div>
 <section id="tray" class="panel" aria-label="Furniture" hidden></section>
 <section id="card" class="panel" aria-label="Selected piece" hidden>
 <div class="dims">

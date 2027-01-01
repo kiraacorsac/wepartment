@@ -189,7 +189,7 @@ add('plant', 'plant', (k, w, d, h) => {
   const p = Math.min(.36, h * .32), r = w * .27, z = d / w; k.c(1, 0, 0, 0, r * .78, p, r, z); k.c(2, 0, p, 0, r * .9, .004, r * .9, z)
   for (let i = 0; i < 17; i++) { const a = i * 2.4, t = i / 16, lean = .95 - .85 * t, L = (h - p) * (.62 + .38 * t) / 2, out = Math.sin(lean) * 2 * L, m = Math.min(1, (w * .49) / Math.max(.01, out)); ellipsoid(k, 0, 0, p - .01, 0, Math.min(.06, w * .1), L * (lean > .5 ? .9 * m + .1 : 1), .006, Math.asin(Math.min(1, Math.sin(lean) * m)), a) }
 }, .6, .6, 1.2)
-add('rug', 'rug', (k, w, d, h) => { const b = Math.min(.09, w / 5, d / 5); k.b(1, 0, 0, 0, w, h * .9, d); k.b(0, 0, h * .5, 0, w - 2 * b, h * .5, d - 2 * b) }, 2.2, 1.5, .012, { flat: true, used: [0, 1] })
+add('rug', 'rug', (k, w, d, h) => { const b = Math.min(.09, w / 5, d / 5); for (const s of [-1, 1]) { k.b(1, 0, 0, s * (d - b) / 2, w, h, b); k.b(1, s * (w - b) / 2, 0, 0, b, h, d - 2 * b) } k.b(0, 0, 0, 0, w - 2 * b, h, d - 2 * b) }, 2.2, 1.5, .012, { flat: true, used: [0, 1] })
 export const CATALOG = def
 export const GROUPS = [['sofa', 'corner', 'armchair', 'coffee', 'media', 'tv'], ['table', 'round', 'chair', 'stool', 'desk', 'shelf'], ['bed', 'single', 'night', 'dresser', 'wardrobe', 'mirror'], ['kbase', 'kdraw', 'ksink', 'kstove', 'kwall', 'ktall', 'fridge', 'washer'], ['toilet', 'vanity', 'shower', 'bath'], ['rug', 'lamp', 'plant']]
 export const FINISHES = {

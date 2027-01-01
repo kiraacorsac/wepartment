@@ -77,7 +77,7 @@ export function createEditor(app) {
     const s = JSON.stringify(items.map(plain)); if (s === past[at]) return
     past = past.slice(Math.max(0, at - 99), at + 1); past.push(s); at = past.length - 1; store()
   }
-  function store() { try { localStorage.setItem(KEY, past[at]) } catch {} $('undo').disabled = at < 1; $('redo').disabled = at >= past.length - 1 }
+  function store() { try { localStorage.setItem(KEY, past[at]) } catch {} app.changed(); $('undo').disabled = at < 1; $('redo').disabled = at >= past.length - 1 }
   function travel(d) {
     if (drag || !past[at + d]) return
     const keep = sel && items.indexOf(sel); at += d; select(null); [...items].forEach(drop); JSON.parse(past[at]).forEach(make); store()
@@ -415,11 +415,14 @@ export function createEditor(app) {
       for (const it of items) if (it.f === f) { for (const m of it.mats) { const t = k < 1 || m.userData.glass; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true } m.opacity = m.userData.o * k } it.mesh.forEach((m, i) => { m.castShadow = k > .5 && !it.mats[i].userData.glass }); it.shade.visible = k === 1 && it.e < .3 && !CATALOG[it.t].flat }
       if (sel?.f === f && k < 1) { if (!floors[f].on) select(null); mark.visible = false } else if (sel?.f === f) outline()
     },
-    load() {
+    get items() { return items.map(plain) },
+    load(shared) {   // shared: pieces from a link, shown instead of one's own
       for (const f in rooms) { walk[f] = []; wall[f] = []; floors[f].group.updateMatrixWorld(true); floors[f].group.traverse(o => { if (o.isMesh) (o.userData.walk ? walk : app.isStatic(o) ? wall : { [f]: [] })[f].push(o) }) }
       let saved = []; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? [] } catch {}
-      if (Array.isArray(saved)) saved.filter(sane).forEach(s => { make(s); recent[CATALOG[s.t].fam] = s.c.map(c => [...c]) })
-      past = [JSON.stringify(items.map(plain))]; at = 0; $('undo').disabled = $('redo').disabled = true; $('furnish').hidden = false
+      saved = Array.isArray(saved) ? saved.filter(sane) : []
+      ;(shared ? shared.filter(sane) : saved).forEach(s => { make(s); recent[CATALOG[s.t].fam] = s.c.map(c => [...c]) })
+      // own layout stays in storage until something is changed here, and one undo away after that
+      const own = JSON.stringify(saved), now = JSON.stringify(items.map(plain)); past = shared && saved.length && own !== now ? [own, now] : [now]; at = past.length - 1; $('undo').disabled = !at; $('redo').disabled = true; $('furnish').hidden = false
     }
   }
 }
