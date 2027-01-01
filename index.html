@@ -23,10 +23,60 @@ nav button{position:absolute;left:0;width:96px;height:44px;padding:0;border:0;ba
 #upper{top:0}#lower{top:44px}#out{inset:0;height:88px}
 nav svg{display:block;margin:auto;overflow:visible}
 nav path{fill:transparent;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;transition:fill .25s,transform .25s}
-[aria-pressed=true] path{fill:currentColor}
+nav [aria-pressed=true] path{fill:currentColor}
 #upper:hover path{transform:translateY(-2px)}#lower:hover path{transform:translateY(2px)}
 button:focus{outline:none}button:focus-visible path{stroke:#fff;stroke-width:3}
 #out svg{height:88px}#out circle{fill:#fff}#out path{stroke-width:2}#out:focus-visible path{stroke:currentColor}#out:focus-visible circle{stroke:currentColor;stroke-width:3}
+.disc,#card .acts button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.disc{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px));z-index:3}
+.disc svg,.acts svg,.dims svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#furnish{left:20px}#undo{right:72px}#redo{right:20px}
+#furnish[aria-pressed=true]{background:var(--ink);color:#fff}
+#furnish[aria-pressed=true] .sofa,#furnish[aria-pressed=false] .tick{display:none}
+button:disabled{opacity:.35;cursor:default}
+:is(.disc,#tray button,#card button,#card input):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.panel{position:fixed;z-index:2;background:#e9eeef;border-radius:16px;color:var(--ink);user-select:none;-webkit-user-select:none}
+#tray{left:20px;top:20px;bottom:84px;width:230px;padding:10px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#b9c4c6 transparent}
+#tray div{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+#tray div+div{margin-top:8px;padding-top:8px;border-top:1px solid #cdd6d8}
+#tray button{padding:3px;border:0;border-radius:10px;background:none;cursor:grab;aspect-ratio:1;touch-action:pan-y;-webkit-touch-callout:none}
+#tray button:hover{background:#fff}
+#tray img{width:100%;height:100%;display:block;pointer-events:none}
+#card{right:20px;top:20px;width:230px;padding:14px;max-height:calc(100% - 104px);overflow:hidden auto;display:grid;gap:14px}
+.dims{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dims label{display:flex;align-items:center;gap:4px;height:38px;padding-left:7px;border-radius:9px;background:#fff;cursor:text}
+.dims label:focus-within{box-shadow:0 0 0 2px var(--ink)}
+.dims svg{flex:none;width:26px;height:26px;stroke:#9aa7ab;stroke-width:1.2}.dims svg .k{stroke:var(--ink);stroke-width:2.6}
+#card .dims input{width:100%;min-width:0;height:100%;border:0;background:none;color:inherit;font:500 16px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;outline:none;padding:0 6px 0 0;text-align:right;user-select:text;-webkit-user-select:text}
+.slots{display:flex;align-items:center;gap:10px;height:52px}
+.slots button{padding:0;border:0;background:none;border-radius:50%;cursor:pointer;width:50px;height:50px}.slots #slot-1{width:40px;height:40px}.slots #slot-2{width:30px;height:30px}
+.slots img,#kinds img{width:100%;height:100%;display:block;pointer-events:none}
+:is(.slots,#kinds,#colors) :is([aria-pressed=true],.on){box-shadow:0 0 0 2px #e9eeef,0 0 0 4px var(--ink)}
+#kinds,#colors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;justify-items:center}
+#kinds button{width:38px;height:38px;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
+#colors{grid-template-columns:repeat(6,1fr);gap:8px}
+#colors>*{width:26px;height:26px;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px #0002}
+#colors label{background:conic-gradient(#e5484d,#f0c000,#46a758,#3aa0d8,#6e56cf,#e5484d);overflow:hidden;position:relative}
+#colors input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.acts{display:flex;justify-content:space-between}
+#ghost{position:fixed;left:0;top:0;width:72px;height:72px;z-index:5;pointer-events:none}
+@media (max-width:759px){
+.editing{--lift:236px}
+nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px))!important}
+#undo{right:68px}
+#tray,#card{left:0;right:0;top:auto;bottom:0;width:auto;height:calc(236px + env(safe-area-inset-bottom));max-height:none;border-radius:16px 16px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#tray{display:flex;overflow:auto hidden}
+#tray div{grid-template:repeat(3,1fr)/none;grid-auto-flow:column;grid-auto-columns:70px;height:100%;flex:none}
+#tray div+div{margin:0 0 0 8px;padding:0 0 0 8px;border-top:0;border-left:1px solid #cdd6d8}
+#tray button{aspect-ratio:auto;height:100%;min-height:0;touch-action:pan-x}#tray img{object-fit:contain}
+#card{padding:12px 12px 10px;gap:8px;align-content:space-between;grid-template:"n n" "s a" "k k" "c c"/1fr auto}
+.dims{grid-template-columns:repeat(5,1fr);gap:5px;grid-area:n}
+.dims label{flex-direction:column;height:52px;gap:0;padding:3px 2px 0}.dims svg{width:22px;height:22px}#card .dims input{text-align:center;padding:0}
+.slots{height:44px;grid-area:s}.slots #slot-0{width:42px;height:42px}.slots #slot-1{width:35px;height:35px}.slots #slot-2{width:28px;height:28px}
+.acts{gap:6px;grid-area:a}#card .acts button{width:40px;height:40px}
+#kinds{grid-area:k;grid-template-columns:repeat(8,1fr);gap:4px}#kinds button{width:32px;height:32px}
+#colors{grid-area:c;grid-template-columns:repeat(17,1fr);gap:0}#colors>*{width:18px;height:28px;border-radius:6px}
+}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -38,6 +88,29 @@ button:focus{outline:none}button:focus-visible path{stroke:#fff;stroke-width:3}
 <button id="lower" aria-pressed="true" aria-label="Lower floor"><svg width="64" height="44" viewBox="0 0 64 44"><path d="M32 8 60 22 32 36 4 22Z"/></svg></button>
 <button id="out" aria-label="Back outside" hidden><svg width="48" viewBox="0 0 48 88"><circle cx="24" cy="44" r="23"/><path d="M15 48 24 39 33 48"/></svg></button>
 </nav>
+<button id="furnish" class="disc" aria-label="Furnish" aria-pressed="false" hidden><svg class="sofa" viewBox="0 0 24 24"><path d="M6 11V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M3 12.500a1.800 1.800 0 0 1 3.600 0V14h10.800v-1.500a1.800 1.800 0 0 1 3.600 0V18H3ZM5 18v2M19 18v2"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="m5 13 4.500 4.500L19 7"/></svg></button>
+<button id="undo" class="disc" aria-label="Undo" hidden><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button>
+<button id="redo" class="disc" aria-label="Redo" hidden><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></svg></button>
+<section id="tray" class="panel" aria-label="Furniture" hidden></section>
+<section id="card" class="panel" aria-label="Selected piece" hidden>
+<div class="dims">
+<label><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10 14 5 24 10 14 15Z M4 10V19L14 24 24 19V10 M14 15V24"/><path class="k" d="M4 19 14 24"/></svg><input id="dim-w" type="text" inputmode="numeric" autocomplete="off" aria-label="Width, millimetres"></label>
+<label><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10 14 5 24 10 14 15Z M4 10V19L14 24 24 19V10 M14 15V24"/><path class="k" d="M14 24 24 19"/></svg><input id="dim-d" type="text" inputmode="numeric" autocomplete="off" aria-label="Depth, millimetres"></label>
+<label><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10 14 5 24 10 14 15Z M4 10V19L14 24 24 19V10 M14 15V24"/><path class="k" d="M4 10V19"/></svg><input id="dim-h" type="text" inputmode="numeric" autocomplete="off" aria-label="Height, millimetres"></label>
+<label><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M6 6 14 2 22 6 14 10Z M6 6V12L14 16 22 12V6 M14 10V16 M4 25H24"/><path class="k" d="M14 18V25"/></svg><input id="dim-e" type="text" inputmode="numeric" autocomplete="off" aria-label="Height above floor, millimetres"></label>
+<label><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 23H24"/><path d="M5 23 19 8"/><path class="k" d="M17 23A12 12 0 0 0 13.500 14.500"/></svg><input id="dim-r" type="text" inputmode="decimal" autocomplete="off" aria-label="Rotation, degrees"></label>
+</div>
+<div class="slots"><button id="slot-0" aria-label="Primary finish"><img alt=""></button><button id="slot-1" aria-label="Secondary finish"><img alt=""></button><button id="slot-2" aria-label="Tertiary finish"><img alt=""></button></div>
+<div id="kinds" role="group" aria-label="Material"></div>
+<div id="colors" role="group" aria-label="Colour"><label><input id="custom" type="color" aria-label="Any colour"></label></div>
+<div class="acts">
+<button id="turn" aria-label="Turn by 90 degrees"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.500-5.400M17 2.500v4.500h-4.500"/></svg></button>
+<button id="copy" aria-label="Duplicate"><svg viewBox="0 0 24 24"><path d="M9 9h11v11H9ZM15 9V4H4v11h5"/></svg></button>
+<button id="remove" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5"/></svg></button>
+<button id="done" aria-label="Deselect"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div>
+</section>
+<img id="ghost" alt="" hidden>
 <script type="module" src="app.js"></script>
 </body>
 </html>

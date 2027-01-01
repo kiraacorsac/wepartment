@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
+import { createEditor } from './editor.js'
+
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -17,7 +19,8 @@ renderer.toneMapping = THREE.NeutralToneMapping
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(AIR)
-const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture
+const envFor = r => new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture
+const env = envFor(renderer)
 const sun = new THREE.DirectionalLight(0xfff0dc, 2.6)
 sun.position.set(13, 17, 12); sun.target.position.set(2, 1, 5)
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 3
@@ -52,15 +55,15 @@ const DIR = (innerWidth < innerHeight ? new THREE.Vector3(.38, 1.05, .8) : new T
 const probe = new THREE.PerspectiveCamera()
 function frame(dir) {   // fit the visible floors into the part of the screen above the buttons
   const pts = Object.values(floors).filter(f => f.on).flatMap(f => f.pts), target = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3())
-  const X = .88, LO = -1 + 2 * 130 / innerHeight, HI = .9, ty = Math.tan(THREE.MathUtils.degToRad(14)), v = new THREE.Vector3()
+  const pad = edit.insets(), L = -1 + 2 * pad.l / innerWidth + .12, R = 1 - 2 * pad.r / innerWidth - .12, LO = -1 + 2 * (130 + pad.b) / innerHeight, HI = .9, ty = Math.tan(THREE.MathUtils.degToRad(14)), v = new THREE.Vector3()
   probe.fov = 28; probe.aspect = camera.aspect; probe.updateProjectionMatrix(); let d = 30
   for (let i = 0; i < 12; i++) {
     probe.position.copy(target).addScaledVector(dir, d); probe.lookAt(target); probe.updateMatrixWorld()
     let a = 9, b = -9, c = 9, e = -9
     for (const p of pts) { v.copy(p).project(probe); a = Math.min(a, v.x); b = Math.max(b, v.x); c = Math.min(c, v.y); e = Math.max(e, v.y) }
     const r = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 0), u = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 1)
-    target.addScaledVector(r, (a + b) / 2 * d * ty * probe.aspect).addScaledVector(u, ((c + e) / 2 - (LO + HI) / 2) * d * ty)
-    d *= Math.max((b - a) / 2 / X, (e - c) / (HI - LO))
+    target.addScaledVector(r, ((a + b) / 2 - (L + R) / 2) * d * ty * probe.aspect).addScaledVector(u, ((c + e) / 2 - (LO + HI) / 2) * d * ty)
+    d *= Math.max((b - a) / (R - L), (e - c) / (HI - LO))
   }
   return { target, pos: target.clone().addScaledVector(dir, d) }
 }
@@ -81,6 +84,7 @@ function setFloor(name, on, move = true) {
     f.group.position.y = (name === 'upper' ? 1 : -1) * (1 - f.k) * 1.5
     for (const m of f.mats) { const faded = f.k < 1; if (m.transparent !== (faded || m.userData.glass)) { m.transparent = faded || m.userData.glass; m.needsUpdate = true } m.opacity = m.userData.o * f.k }
     f.group.traverse(o => { if (o.isMesh) o.castShadow = o.userData.cast && f.k > .5 })
+    edit.fade(name, f.k, f.group.position.y)
   }, () => { f.group.visible = on })
   if (move) glide(frame(camera.position.clone().sub(orbit.target).normalize()))
 }
@@ -134,6 +138,7 @@ function pick(e) {
   ray.setFromCamera(v, camera); ray.far = Infinity
   const h = ray.intersectObjects(solid(), true).find(h => !h.object.material.userData.glass)
   if (!h) return {}
+  if (edit.blocks(ray, h.distance)) return {}
   for (let o = h.object; o; o = o.parent) if (o.userData.door) return { door: o.userData.door }
   if (h.object.userData.walk && h.face.normal.y > .9) return { spot: h.point }
   return {}
@@ -143,6 +148,18 @@ function swing(d) {
   tween(700, k => { d.node.rotation.y = a + (b - a) * k })
 }
 
+const edit = createEditor({
+  scene, camera, canvas, renderer, env, envFor, floors, wake, tween,
+  inside: () => inside, busy: () => tweens.length > 0,
+  isStatic: o => { for (let p = o; p; p = p.parent) if (p.userData.door) return false; return !o.userData.walk },
+  toggled(on) {
+    orbit.autoRotate = false
+    if (inside) return
+    const dir = camera.position.clone().sub(orbit.target).normalize()
+    if (on) { const a = Math.atan2(dir.x, dir.z), t = Math.min(Math.acos(dir.y), .5); dir.set(Math.sin(t) * Math.sin(a), Math.cos(t), Math.sin(t) * Math.cos(a)) }
+    glide(frame(dir))
+  }
+})
 const ptr = new Map(); let moved = 0
 canvas.addEventListener('pointerdown', e => {
   ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = ptr.size > 1 ? 99 : 0
@@ -155,8 +172,9 @@ canvas.addEventListener('pointermove', e => {
     if (inside && !tweens.length && ptr.size === 1) { const s = THREE.MathUtils.degToRad(camera.fov) / innerHeight; yaw += dx * s; pitch = THREE.MathUtils.clamp(pitch + dy * s, -1.4, 1.4); aim() }
     if (moved > 6 && ring.visible) { ring.visible = false; wake() }
   } else if (e.pointerType === 'mouse' && floors.lower && !tweens.length) {
-    const h = pick(e), was = ring.visible
-    canvas.style.cursor = h.door || h.spot ? 'pointer' : 'grab'
+    const grab = edit.hover(e), h = grab ? {} : pick(e), was = ring.visible
+    if (edit.on && !(inside && !edit.selected)) h.spot = null
+    canvas.style.cursor = grab || (h.door || h.spot ? 'pointer' : 'grab')
     ring.visible = !!h.spot
     if (h.spot) { ring.position.copy(h.spot); ring.position.y += .012 }
     if (was || ring.visible) wake()
@@ -164,13 +182,17 @@ canvas.addEventListener('pointermove', e => {
 })
 addEventListener('pointerup', e => {
   if (!ptr.delete(e.pointerId) || moved > 6 || e.target !== canvas || tweens.length || !floors.lower) return
-  const h = pick(e); ring.visible = false
+  ring.visible = false
+  if (edit.click(e)) return
+  const h = pick(e)
+  if (edit.on && !inside) h.spot = null
   if (h.door) swing(h.door); else if (h.spot) stepTo(h.spot)
 })
 addEventListener('pointercancel', e => ptr.delete(e.pointerId))
 canvas.addEventListener('pointerleave', () => { if (ring.visible) { ring.visible = false; wake() } })
 
 addEventListener('keydown', e => {
+  if (e.target.matches?.('input')) return
   if (e.key === 'Escape') leave()
   if (inside && !e.metaKey && !e.ctrlKey && /^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); wake() }
 })
@@ -233,7 +255,7 @@ Promise.all([new GLTFLoader().loadAsync('model.glb'), tex('lower'), tex('upper')
       if (!mats.has(key)) {
         const m = o.material.clone(), glass = m.opacity < 1
         m.userData = { o: m.opacity, glass }; if (glass) m.depthWrite = false
-        if (u.baked) { m.lightMap = light[name]; m.lightMapIntensity = Math.PI * .62 } else { m.envMap = env; m.envMapIntensity = .5 }
+        if (u.baked) { m.lightMap = light[name]; m.lightMapIntensity = Math.PI * .62 } else { m.envMap = env; m.envMapIntensity = .85 }
         mats.set(key, m)
       }
       o.material = mats.get(key); const glass = o.material.userData.glass
@@ -241,7 +263,7 @@ Promise.all([new GLTFLoader().loadAsync('model.glb'), tex('lower'), tex('upper')
     })
     floors[name] = { group, mats: [...mats.values()], on: true, k: 1, pts }
   }
-  scene.add(g.scene); size()
+  scene.add(g.scene); edit.load(); size()
   const f = frame(DIR); camera.position.copy(f.pos); orbit.target.copy(f.target); orbit.update()
   document.body.classList.add('ready'); wake()
 }).catch(e => { document.body.classList.add('flat'); console.error(e) })
