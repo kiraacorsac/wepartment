@@ -6,75 +6,65 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // ---------------------------------------------------------------- finishes
-let seed = 7
-const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647
-function paint(n, metres, fn) {
-  const c = document.createElement('canvas'); c.width = c.height = n
-  const g = c.getContext('2d'), im = g.createImageData(n, n)
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const v = Math.max(0, Math.min(255, fn(x / n, y / n, x, y) * 255)), i = (y * n + x) * 4
-    im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255
-  }
-  g.putImageData(im, 0, 0)
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.setScalar(1 / metres)
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
+// Scanned CC0 textures (see textures/SOURCES.md), divided by their own average colour so that the chosen colour stays the average.
+// m: width of one tile in metres, a: height/width, g: gain that undoes the headroom kept for highlights, r: average roughness
+const TEX = {
+  wood: { maps: 'cnr', m: 1.0, a: 0.5, g: 1.762, r: 0.567 },
+  grain: { maps: 'cnr', m: 0.8, a: 1.0, g: 1.903, r: 0.504 },
+  wicker: { maps: 'cnr', m: 0.3, a: 1.0, g: 1.572, r: 0.612 },
+  leather: { maps: 'cnr', m: 0.4, a: 1.0, g: 1.82, r: 0.48 },
+  concrete: { maps: 'cnr', m: 1.1, a: 0.5, g: 1.159, r: 0.516 },
+  fabric: { maps: 'cn', m: 0.3, a: 1.0, g: 1.428 },
+  knit: { maps: 'cn', m: 0.3, a: 1.0, g: 1.766 },
+  stone: { maps: 'c', m: 1.2, a: 1.0, g: 1.097 },
+  travertine: { maps: 'cn', m: 1.2, a: 1.0, g: 1.405 },
+  terrazzo: { maps: 'c', m: 0.8, a: 1.0, g: 1.418 },
+  metal: { maps: 'c', m: 0.7, a: 1.0, g: 1.298 }
 }
-const TAU = Math.PI * 2
-let tex
-function textures() {
-  if (tex) return tex
-  const N = 512, line = Array.from({ length: N }, rnd)
-  const soft = line.map((_, i) => { let s = 0; for (let k = -5; k <= 5; k++) s += line[(i + k + N) % N]; return s / 11 })
-  const at = (a, v) => { v = ((v % 1) + 1) % 1 * N; const i = Math.floor(v), f = v - i; return a[i % N] * (1 - f) + a[(i + 1) % N] * f }
-  const wood = paint(N, .9, (u, v) => {
-    const w = v + .012 * Math.sin(TAU * u + 6 * Math.sin(TAU * v)) + .006 * Math.sin(TAU * (2 * u + v))
-    return .62 + .34 * at(soft, w) + .1 * at(line, w * 3) + .07 * Math.sin(TAU * (7 * w + .5 * Math.sin(TAU * w)))
-  })
-  const fabric = paint(256, .16, (u, v, x, y) => {
-    const a = (x >> 2) + (y >> 2) & 1, k = a ? (x & 3) : (y & 3)
-    return .78 + .16 * Math.sin((k + .5) / 4 * Math.PI) + .06 * rnd()
-  })
-  const stone = paint(N, 1.1, (u, v) => {
-    const t = Math.sin(TAU * (u + 2 * v)) + .6 * Math.sin(TAU * (3 * u - v) + 1.7) + .35 * Math.sin(TAU * (5 * u + 4 * v) + .6) + .2 * Math.sin(TAU * (9 * u - 7 * v))
-    return .97 - .32 * Math.exp(-Math.abs(Math.sin(TAU * (u - v) + 1.5 * t)) * 9) - .03 * rnd()
-  })
-  const dots = Array.from({ length: 420 }, () => [rnd(), rnd()])
-  const leather = paint(256, .14, (u, v) => {
-    let a = 9, b = 9
-    for (const [x, y] of dots) { const dx = Math.abs(u - x), dy = Math.abs(v - y), d = Math.min(dx, 1 - dx) ** 2 + Math.min(dy, 1 - dy) ** 2; if (d < a) { b = a; a = d } else if (d < b) b = d }
-    return .72 + Math.min(.28, (Math.sqrt(b) - Math.sqrt(a)) * 14)
-  })
-  return tex = { wood, fabric, stone, leather }
+export const KINDS = ['matte', 'gloss', 'metal', 'chrome', 'glass', 'wood', 'grain', 'wicker', 'leather', 'concrete', 'fabric', 'knit', 'stone', 'travertine', 'terrazzo']
+const loader = new THREE.TextureLoader(), sets = {}
+export function ready(kind) {   // resolves once the scans of a material are there
+  const t = TEX[kind]; if (!t) return Promise.resolve(null)
+  return sets[kind] ??= Promise.all([...t.maps].map(c => loader.loadAsync(`textures/${kind}-${c}.webp`).then(x => {
+    x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(1 / t.m, 1 / (t.m * t.a)); x.anisotropy = 8; if (c === 'c') x.colorSpace = THREE.SRGBColorSpace
+    return [c, x]
+  }))).then(l => (sets[kind].now = Object.fromEntries(l))).catch(() => { delete sets[kind]; return null })
 }
-export const KINDS = ['matte', 'gloss', 'wood', 'fabric', 'leather', 'metal', 'stone', 'glass']
-export function finish([hex, kind], env) {
-  const t = textures(), m = new THREE.MeshPhysicalMaterial({ color: hex, envMap: env, envMapIntensity: 1, roughness: .85 })
-  if (kind === 'gloss') { m.roughness = .25; m.clearcoat = 1; m.clearcoatRoughness = .04; m.envMapIntensity = 1.1 }
-  if (kind === 'wood') { m.map = t.wood; m.roughness = .55 }
-  if (kind === 'fabric') { m.map = m.bumpMap = t.fabric; m.bumpScale = 1.5; m.roughness = 1 }
-  if (kind === 'leather') { m.map = m.bumpMap = t.leather; m.bumpScale = 1; m.roughness = .45 }
-  if (kind === 'metal') { m.metalness = 1; m.roughness = .28; m.envMapIntensity = 1.3 }
-  if (kind === 'stone') { m.map = t.stone; m.roughness = .22 }
-  if (kind === 'glass') { m.transparent = true; m.opacity = .32; m.roughness = .04; m.depthWrite = false; m.envMapIntensity = 1.2; m.side = THREE.DoubleSide }
+export const loaded = kind => !TEX[kind] || !!sets[kind]?.now
+const LOOK = { matte: { roughness: .8 }, gloss: { roughness: .25, clearcoat: 1, clearcoatRoughness: .04 }, chrome: { metalness: 1, roughness: .07, env: 1.35 }, metal: { metalness: 1, roughness: .34, env: 1.3 }, glass: { roughness: .04, env: 1.2 },
+  wood: { rough: .5 }, grain: { rough: .62 }, wicker: { rough: .6, bump: 1.4 }, leather: { rough: .45, bump: 1.6 }, concrete: { rough: .75 }, fabric: { roughness: 1, sheen: .12 }, knit: { roughness: 1, sheen: .18, bump: 1.2 },
+  stone: { roughness: .16 }, travertine: { roughness: .35 }, terrazzo: { roughness: .2 } }
+export function finish([hex, kind], env, changed) {
+  const k = LOOK[kind], t = TEX[kind], m = new THREE.MeshPhysicalMaterial({ color: hex, envMap: env, envMapIntensity: k.env ?? .62, metalness: k.metalness ?? 0, roughness: k.roughness ?? k.rough, clearcoat: k.clearcoat ?? 0, clearcoatRoughness: k.clearcoatRoughness ?? 0 })
+  if (k.sheen) { m.sheen = k.sheen; m.sheenRoughness = .6; m.sheenColor.set(hex).lerp(new THREE.Color(0xffffff), .4) }
+  if (kind === 'glass') { m.transparent = true; m.opacity = .32; m.depthWrite = false; m.side = THREE.DoubleSide }
   m.userData = { o: m.opacity, glass: kind === 'glass' }
+  const dress = s => {
+    if (s.c) { m.map = s.c; m.color.multiplyScalar(t.g) }
+    if (s.n) { m.normalMap = s.n; m.normalScale.setScalar(k.bump ?? 1) }
+    if (s.r) { m.roughnessMap = s.r; m.roughness = k.rough / t.r }
+    m.needsUpdate = true
+  }
+  if (t) { if (loaded(kind)) dress(sets[kind].now); else { let gone = false; m.addEventListener('dispose', () => { gone = true }); ready(kind).then(s => { if (s && !gone) { dress(s); changed?.() } }) } }
   return m
 }
 
 // ---------------------------------------------------------------- geometry helpers
-function metricUV(g, grain) {   // planar uv in metres per face; texture runs along `grain` (the longest axis)
+function metricUV(g, grain, du = 0, dv = 0) {   // planar uv in metres per face; texture runs along `grain` (the longest axis)
   g = g.index ? g.toNonIndexed() : g
   const p = g.attributes.position, uv = new Float32Array(p.count * 2), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); b.cross(c)
     const n = [Math.abs(b.x), Math.abs(b.y), Math.abs(b.z)], k = n.indexOf(Math.max(...n)), ax = [0, 1, 2].filter(x => x !== k)
     if (ax[1] === grain) ax.reverse()
-    for (let j = 0; j < 3; j++) { uv[(i + j) * 2] = p.getComponent(i + j, ax[0]) + k * .37; uv[(i + j) * 2 + 1] = p.getComponent(i + j, ax[1]) + k * .21 }
+    for (let j = 0; j < 3; j++) { uv[(i + j) * 2] = p.getComponent(i + j, ax[0]) + k * .37 + du; uv[(i + j) * 2 + 1] = p.getComponent(i + j, ax[1]) + k * .21 + dv }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g
 }
 class Kit {
   parts = [[], [], []]
-  put(s, g, size) { this.parts[s].push(metricUV(g, size.indexOf(Math.max(...size)))) }
+  board = 0   // > 0: every part is cut from another place of the sheet
+  put(s, g, size) { this.parts[s].push(metricUV(g, size.indexOf(Math.max(...size)), this.board * .618 % 1, this.board * .377 % 1)) }
   // box: centre x, bottom y, centre z, width, height, depth, corner radius
   b(s, x, y, z, w, h, d, r = 0) {
     w = Math.max(w, .001); h = Math.max(h, .001); d = Math.max(d, .001); r = Math.min(r, w / 2.01, h / 2.01, d / 2.01)
@@ -101,11 +91,12 @@ class Kit {
   fronts(s, hs, w, y0, y1, z, cols, rows, side = false) {
     const g = .004, cw = w / cols, rh = (y1 - y0) / rows
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-      const x = -w / 2 + (i + .5) * cw, y = y0 + j * rh
+      const x = -w / 2 + (i + .5) * cw, y = y0 + j * rh; this.board = 1 + i * rows + j
       this.b(s, x, y + g / 2, z + .009, cw - g, rh - g, .018)
       if (side) { const l = Math.min(.3, rh * .4), k = cols === 1 ? 1 : i % 2 ? -1 : 1; this.b(hs, x + k * (cw / 2 - .04), rh > 1.2 ? y + Math.min(.95, rh / 2) : y + rh / 2 - l / 2, z + .024, .012, l, .012) }
       else this.b(hs, x, y + rh - .05, z + .024, Math.min(.3, cw * .45), .012, .012)
     }
+    this.board = 0
   }
 }
 const span = (n, step, max = 20) => Math.max(1, Math.min(max, Math.round(n / step)))
@@ -146,7 +137,7 @@ const bed = (k, w, d, h) => {
 const wardrobe = (k, w, d, h) => { k.b(2, 0, 0, -.03, w - .02, .06, d - .1); k.b(0, 0, .06, -.015, w, h - .06, d - .03); k.fronts(1, 2, w - .02, .07, h - .015, d / 2 - .03, span(w, .5), 1, true) }
 const ellipsoid = (k, s, x, y, z, a, b, c, rx, ry) => k.put(s, new THREE.SphereGeometry(1, 14, 10).scale(a, b, c).translate(0, b, 0).rotateX(rx).rotateY(ry).translate(x, y, z), [0, 1, 0])
 
-const OAK = ['#c99d6b', 'wood'], WALNUT = ['#7a5238', 'wood'], WHITE = ['#eeece6', 'matte'], LAQ = ['#f3f2ee', 'gloss'], INK = ['#24282b', 'matte'], STEEL = ['#c3c7ca', 'metal'], BLACK = ['#15181a', 'gloss']
+const OAK = ['#bb956a', 'wood'], WALNUT = ['#7a5238', 'grain'], WHITE = ['#eeece6', 'matte'], LAQ = ['#f3f2ee', 'gloss'], INK = ['#24282b', 'matte'], STEEL = ['#c3c7ca', 'chrome'], BLACK = ['#15181a', 'gloss']
 // id: [family, build, width, depth, height, {elevation, back to wall, used slots, flat}], grouped as shown in the tray
 const S = (...u) => ({ used: u }), def = {}
 const add = (id, fam, build, w, d, h, o = {}) => { def[id] = { id, fam, build, w, d, h, e: 0, wall: false, flat: false, used: [0, 1, 2], ...o } }
@@ -204,8 +195,8 @@ export const GROUPS = [['sofa', 'corner', 'armchair', 'coffee', 'media', 'tv'], 
 export const FINISHES = {
   table: [OAK, INK, OAK], chair: [WALNUT, INK, INK], soft: [['#6f8287', 'fabric'], ['#849599', 'fabric'], WALNUT], bed: [OAK, ['#f1efea', 'fabric'], ['#8b9a86', 'fabric']],
   store: [OAK, WHITE, INK], tv: [INK, BLACK, INK], kitchen: [['#dfe1dc', 'matte'], ['#d9d7d2', 'stone'], ['#3a3f42', 'metal']], appliance: [['#e9ebec', 'gloss'], INK, STEEL],
-  bath: [LAQ, LAQ, STEEL], bathunit: [OAK, LAQ, STEEL], shower: [LAQ, ['#cfe0e2', 'glass'], STEEL], mirror: [OAK, ['#f4f7f8', 'metal'], INK],
-  lamp: [['#efe6d2', 'fabric'], INK, INK], plant: [['#4f7350', 'leather'], ['#b8664a', 'matte'], ['#3b2d24', 'matte']], rug: [['#c9b79c', 'fabric'], ['#a8553f', 'fabric'], INK]
+  bath: [LAQ, LAQ, STEEL], bathunit: [OAK, LAQ, STEEL], shower: [LAQ, ['#cfe0e2', 'glass'], STEEL], mirror: [OAK, ['#f4f7f8', 'chrome'], INK],
+  lamp: [['#efe6d2', 'fabric'], INK, INK], plant: [['#4f7350', 'leather'], ['#b8664a', 'matte'], ['#3b2d24', 'matte']], rug: [['#c9b79c', 'knit'], ['#a8553f', 'knit'], INK]
 }
 
 // three merged geometries, one per slot (null when unused)
@@ -223,7 +214,7 @@ let studio
 function open() {
   if (!studio) {
     const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping
-    const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff4e6, 1.7); sun.position.set(3, 5, 4); scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8d8a86, .12))
+    const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff4e6, 1.9); sun.position.set(3, 5, 4); scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8d8a86, .12))
     studio = { r, scene, cam: new THREE.OrthographicCamera(), env: studio_env(r) }
   }
   return studio
@@ -238,14 +229,16 @@ function shoot(obj, size, dir, pad = 1.06) {
 let studio_env = () => null
 export const setStudioEnv = f => { studio_env = f }
 const FRONT = new THREE.Vector3(.62, .55, 1).normalize()
-export function picture(type) {
+export async function picture(type) {
+  await Promise.all(FINISHES[def[type].fam].map(f => ready(f[1])))
   const t = def[type], g = new THREE.Group(), fin = FINISHES[t.fam]
   geometry(type, t.w, t.d, t.h).forEach((x, i) => x && g.add(new THREE.Mesh(x, finish(fin[i], open().env))))
   const url = shoot(g, 144, FRONT); g.children.forEach(m => { m.geometry.dispose(); m.material.dispose() }); return url
 }
-const ball = new THREE.SphereGeometry(.12, 40, 28)
-let ballUV
+const ball = new THREE.SphereGeometry(.17, 48, 32)
+const balls = {}, ZOOM = { fabric: .3, knit: .28, wicker: .5, leather: .35, metal: .4, stone: .5, terrazzo: .4, travertine: .6, wood: .6, grain: .5 }
 export function swatch(fin) {
-  ballUV ??= metricUV(ball.clone(), 0); 
-  const m = new THREE.Mesh(ballUV, finish(fin, open().env)), url = shoot(m, 72, FRONT, 1.02); m.material.dispose(); return url
+  const t = TEX[fin[1]], id = t ? fin[1] : 'plain'; let ballUV = balls[id]
+  if (!ballUV) { ballUV = balls[id] = metricUV(ball.clone(), 0); const u = ballUV.attributes.uv; if (t) for (let i = 0; i < u.array.length; i++) u.array[i] *= t.m * (ZOOM[fin[1]] ?? .45) / .34 }
+  const mt = finish(fin, open().env), m = new THREE.Mesh(ballUV, mt); mt.normalScale.multiplyScalar(1.6); const url = shoot(m, 104, FRONT, .7); m.material.dispose(); return url
 }

@@ -1,10 +1,10 @@
 // Furnishing mode: tray of pieces, drag and drop with wall/neighbour snapping, exact sizes, finishes, undo, autosave.
 import * as THREE from 'three'
-import { CATALOG, GROUPS, FINISHES, KINDS, finish, geometry, picture, swatch, setStudioEnv } from './furniture.js'
+import { CATALOG, GROUPS, FINISHES, KINDS, finish, ready, loaded, geometry, picture, swatch, setStudioEnv } from './furniture.js'
 
 const $ = id => document.getElementById(id)
 const KEY = 'wepartment.furniture.v1', LEVEL = { lower: 0, upper: 2.99 }, SKEW = { lower: 4, upper: 12 }   // facade angles
-const COLORS = ['#f3f2ee', '#cfcdc6', '#8c9092', '#4a5054', '#1d2022', '#c99d6b', '#a06f45', '#5d3c28', '#d8b24a', '#c8663f', '#99333a', '#d9a7a0', '#7f9a7b', '#2f5a4c', '#6f95ad', '#27405f']
+const COLORS = ['#f3f2ee', '#cfcdc6', '#8c9092', '#4a5054', '#1d2022', '#bb956a', '#a06f45', '#5d3c28', '#d8b24a', '#c8663f', '#99333a', '#d9a7a0', '#7f9a7b', '#2f5a4c', '#6f95ad', '#27405f']
 const MIN = .02, MAX = 6, rad = Math.PI / 180, mod = (a, n) => ((a % n) + n) % n
 
 export function createEditor(app) {
@@ -31,6 +31,12 @@ export function createEditor(app) {
   const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), flat(0xffffff)), arc = new THREE.Mesh(new THREE.RingGeometry(.42, .58, 32, 1, .6, 4.6).rotateX(-Math.PI / 2), flat(0x1f2a30))
   const tip = new THREE.Mesh(new THREE.CircleGeometry(.3, 3).rotateX(-Math.PI / 2), flat(0x1f2a30)); tip.position.set(.41, 0, -.28); tip.rotation.y = .1
   disc.renderOrder = 10; arc.renderOrder = tip.renderOrder = 11; knob.add(disc, arc, tip); mark.add(frameBox, knob)
+  // ---- arrows that pull one face: axis 0 width, 1 depth, 2 height; s is the side
+  const cone = new THREE.ConeGeometry(.55, 1, 24), rim = new THREE.ConeGeometry(.92, 1.62, 24), DIM = ['w', 'd', 'h']
+  const arrows = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]].map(([a, s]) => {
+    const g = new THREE.Group(), dir = new THREE.Vector3(a === 0 ? s : 0, a === 2 ? 1 : 0, a === 1 ? s : 0), out = new THREE.Mesh(rim, flat(0xffffff)), inn = new THREE.Mesh(cone, flat(0x1f2a30))
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); out.renderOrder = 12; inn.renderOrder = 13; g.add(out, inn); mark.add(g); return { g, a, s, dir }
+  })
 
   // ---- pieces
   function make(s) {
@@ -41,7 +47,7 @@ export function createEditor(app) {
   }
   function paint(it, only) {
     for (let i = 0; i < 3; i++) if (only === undefined || only === i) {
-      it.mats[i]?.dispose(); const m = it.mats[i] = it.mesh[i].material = finish(it.c[i], env)
+      it.mats[i]?.dispose(); const m = it.mats[i] = it.mesh[i].material = finish(it.c[i], env, wake)
       it.mesh[i].castShadow = !m.userData.glass; it.mesh[i].receiveShadow = true
     }
     wake()
@@ -138,7 +144,15 @@ export function createEditor(app) {
   function level(e, y) { cast(e); const t = (y - ray.ray.origin.y) / ray.ray.direction.y; return t > 0 && t < 200 ? ray.ray.at(t, new THREE.Vector3()) : null }
   function hit(e) {   // what is under the pointer: the knob, a piece, or nothing
     cast(e)
-    if (mark.visible && ray.intersectObject(disc, false)[0]) return { knob: true }
+    if (mark.visible) {
+      const near = e.pointerType === 'mouse' ? 13 : 24, q = new THREE.Vector3(); let best = null
+      for (const c of [{ g: knob, r: 5 }, ...arrows]) {
+        if (!c.g.visible) continue
+        c.g.getWorldPosition(q).project(camera); const d = Math.hypot((q.x + 1) / 2 * innerWidth - e.clientX, (1 - q.y) / 2 * innerHeight - e.clientY) - (c.r ?? 0)
+        if (q.z < 1 && d < near && (!best || d < best.d)) best = { d, c }
+      }
+      if (best) return best.c.g === knob ? { knob: true } : { arrow: best.c }
+    }
     const w = ray.intersectObjects(Object.values(floors).filter(f => f.on).map(f => f.group), true).find(h => !h.object.material.userData.glass), far = (w?.distance ?? 1e9) + .02
     const list = shown(); let best = null
     for (const loose of [false, true]) {
@@ -147,14 +161,50 @@ export function createEditor(app) {
     }
     return null
   }
+  // ---- pulling a face
+  const least = (it, k) => k === 'h' && CATALOG[it.t].flat ? .005 : Math.max(MIN, CATALOG[it.t][k] * .25)
+  function along(e, o, a) {   // where the pointer is on the line o + t·a
+    cast(e); const w = o.clone().sub(ray.ray.origin), d = ray.ray.direction, b = a.dot(d), den = 1 - b * b
+    return den < .004 ? null : (b * d.dot(w) - a.dot(w)) / den
+  }
+  function pullFrom(e, { a, s, dir, g }) {
+    const it = sel, k = DIM[a], n0 = it[k], axis = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), it.r * rad), o = g.getWorldPosition(new THREE.Vector3()), c = Math.cos(it.r * rad), n = Math.sin(it.r * rad)
+    let hi = MAX; const marks = []
+    if (a === 2) hi = Math.max(n0, 2.65 - it.e)
+    else {
+      hi = Math.min(MAX, n0 + Math.max(0, gap(it, it.x, ground(it.f, it.x, it.z) ?? LEVEL[it.f], it.z, a, s) - n0 / 2 - 1e-4)); marks.push(hi)
+      for (const q of items) {   // faces of pieces standing next to it
+        const turn = mod(q.r - it.r + 45, 90) - 45; if (q === it || q.f !== it.f || CATALOG[q.t].flat || Math.abs(turn) > .6) continue
+        const swap = Math.round(mod(q.r - it.r, 360) / 90) % 2, h = swap ? [q.d / 2, q.w / 2] : [q.w / 2, q.d / 2], dx = q.x - it.x, dz = q.z - it.z, p = [c * dx - n * dz, n * dx + c * dz]
+        if (Math.abs(p[1 - a]) < [it.w, it.d][1 - a] / 2 + h[1 - a] + .12) marks.push(n0 / 2 + s * p[a] - h[a], n0 / 2 + s * p[a] + h[a])
+      }
+    }
+    return { a, s, k, n0, axis, o, hi, marks, x: it.x, z: it.z, t0: along(e, o, axis), arrow: g }
+  }
+  function pull(e, it, p) {
+    const t = along(e, p.o, p.axis); if (t === null || p.t0 === null) return
+    const lo = least(it, p.k); let n = p.n0 + t - p.t0, m = p.marks.filter(v => v >= lo && v <= p.hi + 1e-6 && Math.abs(v - n) < .04).sort((a, b) => Math.abs(a - n) - Math.abs(b - n))[0]
+    n = m === undefined ? Math.round(n * 100) / 100 : Math.floor(m * 1000 + .2) / 1000
+    n = Math.min(Math.floor(p.hi * 1000 + .2) / 1000, Math.max(lo, n)); if (n === it[p.k]) return hot(p.k, p.arrow)
+    const s = p.a === 2 ? 0 : (n - p.n0) / 2, x = p.x + p.axis.x * s, z = p.z + p.axis.z * s; if (ground(it.f, x, z) === null) return
+    it[p.k] = n; it.x = x; it.z = z; shape(it); pose(it); numbers(); hot(p.k, p.arrow)
+  }
+  const bubble = $('size')
+  function hot(k, g) {   // light up the matching number, and show it next to the arrow while pulling
+    for (const i in dims) dims[i].parentNode.classList.toggle('hot', i === k)
+    bubble.hidden = !g; if (!g) return
+    frame(); const q = g.getWorldPosition(new THREE.Vector3()).project(camera); bubble.textContent = Math.round(sel[k] * 1000)
+    bubble.style.transform = `translate(${(q.x + 1) / 2 * innerWidth}px,${(1 - q.y) / 2 * innerHeight - 24}px) translate(-50%,-100%)`
+  }
   const grabAt = (it, p) => { drag = { it, y: p.y, dx: it.x - p.x, dz: it.z - p.z, px: null, live: false } }
   canvas.addEventListener('pointerdown', e => {
     if (drag) { e.stopImmediatePropagation(); return }
     if (!on || e.button || app.busy()) return
     const h = hit(e); if (!h) return
-    if (!h.knob && e.pointerType !== 'mouse' && h.it !== sel) return      // touch: tap selects first, then drag
+    if (h.it && e.pointerType !== 'mouse' && h.it !== sel) return      // touch: tap selects first, then drag
     e.stopImmediatePropagation(); e.preventDefault(); canvas.focus({ preventScroll: true }); document.activeElement !== canvas && document.activeElement?.blur()
-    if (h.knob) drag = { it: sel, turn: true }
+    if (h.knob) { const p = level(e, sel.node.position.y - sel.e); drag = { it: sel, turn: true, off: p ? sel.r - Math.atan2(p.x - sel.x, p.z - sel.z) / rad : 0 } }
+    else if (h.arrow) drag = { it: sel, pull: pullFrom(e, h.arrow) }
     else { select(h.it); grabAt(h.it, h.p) }
     drag.id = e.pointerId; drag.px = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'
   }, true)
@@ -163,9 +213,10 @@ export function createEditor(app) {
     if (drag.fresh) return carry(e)
     if (!drag.live && Math.hypot(e.clientX - drag.px[0], e.clientY - drag.px[1]) < 4) return
     drag.live = true; const it = drag.it
+    if (drag.pull) return pull(e, it, drag.pull)
     if (drag.turn) {
       const p = level(e, it.node.position.y - it.e); if (!p) return
-      let a = mod(Math.atan2(p.x - it.x, p.z - it.z) / rad, 360), best = null
+      let a = mod(Math.atan2(p.x - it.x, p.z - it.z) / rad + drag.off, 360), best = null
       for (const s of [0, SKEW[it.f]]) for (let k = 0; k < 360; k += s ? 90 : 15) { const d = mod(a - k - s + 180, 360) - 180; if (Math.abs(d) < 4 && (best === null || Math.abs(d) < Math.abs(best))) best = d }
       it.r = mod(best === null ? Math.round(a) : Math.round((a - best) * 10) / 10, 360); moveTo(it, it.x, it.z, false) || pose(it); numbers()
       return
@@ -178,7 +229,7 @@ export function createEditor(app) {
   })
   function finishDrag(e) {
     if (!drag || e.pointerId !== drag.id) return
-    const d = drag; drag = null; canvas.style.cursor = ''; ghost.hidden = true
+    const d = drag; drag = null; canvas.style.cursor = ''; ghost.hidden = true; hot(null)
     if (d.fresh) { swiped = d.live; if (d.it) { select(d.it); commit() } }
     else if (d.live) commit()
     wake()
@@ -244,9 +295,9 @@ export function createEditor(app) {
         b.addEventListener('click', () => { if (swiped) { swiped = false; return } select(auto(t)); commit() })   // tap or keyboard
       }
     }
-    requestAnimationFrame(() => draw(todo))
+    draw(todo); KINDS.forEach(ready)
   }
-  const draw = list => { const t = performance.now(); while (list.length && performance.now() - t < 12) { const [im, id] = list.shift(); im.src = picture(id) } if (list.length) requestAnimationFrame(() => draw(list)) }
+  const draw = async list => { for (const [im, id] of list) { im.src = await picture(id); await new Promise(requestAnimationFrame) } }
   const colors = COLORS.map(hex => {
     const b = document.createElement('button'); b.style.background = hex; b.setAttribute('aria-label', hex); b.onclick = () => dye(hex, null, true); $('colors').insertBefore(b, $('custom').parentNode); return b
   })
@@ -255,14 +306,17 @@ export function createEditor(app) {
   function dye(hex, kind, done) {
     if (!sel) return
     const c = sel.c[slot]; if (hex) c[0] = hex; if (kind) c[1] = kind
-    recent[CATALOG[sel.t].fam] = sel.c.map(x => [...x]); paint(sel, slot); finishes(); if (done) commit()
+    recent[CATALOG[sel.t].fam] = sel.c.map(x => [...x]); paint(sel, slot); later(); if (done) commit()
   }
   $('custom').oninput = e => dye(e.target.value, null, false); $('custom').onchange = () => commit()
   function pulse() {   // show which part the slot controls
     const m = sel?.mats[slot]; if (!m) return
     m.emissive.set(0xffffff); tween(700, k => { m.emissiveIntensity = .55 * Math.sin(Math.PI * k); wake() }, () => m.emissive.set(0))
   }
-  const cached = new Map(), chip = (c, k) => { const id = c + k; if (!cached.has(id)) { if (cached.size > 400) cached.clear(); cached.set(id, swatch([c, k])) } return cached.get(id) }
+  const cached = new Map(), chip = (c, k) => {
+    if (!loaded(k)) { ready(k).then(s => s && sel && later()); return swatch([c, 'matte']) }
+    const id = c + k; if (!cached.has(id)) { if (cached.size > 400) cached.clear(); cached.set(id, swatch([c, k])) } return cached.get(id) }
+  let queued = false; const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (sel) finishes() }) } }
   function finishes() {
     const used = CATALOG[sel.t].used; if (!used.includes(slot)) slot = used[0]
     slots.forEach((b, i) => { b.hidden = !used.includes(i); b.setAttribute('aria-pressed', i === slot); b.firstElementChild.src = chip(...sel.c[i]) })
@@ -277,7 +331,7 @@ export function createEditor(app) {
       const v = parseFloat(el.value.replace(',', '.')); if (!sel || !isFinite(v)) return
       if (k === 'r') sel.r = mod(v, 360)
       else {
-        const n = v / 1000, lo = k === 'e' ? 0 : k === 'h' && CATALOG[sel.t].flat ? .005 : Math.max(MIN, CATALOG[sel.t][k] * .25); if (n < lo || n > (k === 'e' ? 2.6 : MAX)) return
+        const n = v / 1000, lo = k === 'e' ? 0 : least(sel, k); if (n < lo || n > (k === 'e' ? 2.6 : MAX)) return
         if (k === 'd') { const s = (n - sel.d) / 2; sel.x += Math.sin(sel.r * rad) * s; sel.z += Math.cos(sel.r * rad) * s }   // grow away from the back
         sel[k] = n; if (k !== 'e') shape(sel)
       }
@@ -293,16 +347,22 @@ export function createEditor(app) {
   }
   function outline() {
     mark.visible = on && !!sel && floors[sel.f].on; if (!mark.visible) return
-    mark.position.copy(sel.node.position); mark.rotation.y = sel.r * rad; frameBox.scale.set(sel.w, sel.h, sel.d); knob.position.set(0, .01 - sel.e, sel.d / 2 + .28); scaleKnob()
+    mark.position.copy(sel.node.position); mark.rotation.y = sel.r * rad; frameBox.scale.set(sel.w, sel.h, sel.d); frame()
   }
-  function scaleKnob() {
-    const p = knob.getWorldPosition(new THREE.Vector3()), s = camera.position.distanceTo(p) * Math.tan(camera.fov * rad / 2) * 2 / innerHeight * (narrow() ? 16 : 15)
-    knob.scale.setScalar(s); knob.position.z = sel.d / 2 + Math.max(.12, s * 1.5)
+  function frame() {   // keep knob and arrows the same size on screen; runs before every render
+    if (!mark.visible || !sel) return
+    const w = sel.w / 2, d = sel.d / 2, q = new THREE.Vector3(), px = narrow() ? 1.25 : 1
+    const size = (g, n) => { mark.updateMatrixWorld(); const k = camera.position.distanceTo(g.getWorldPosition(q)) * Math.tan(camera.fov * rad / 2) * 2 / innerHeight * n; g.scale.setScalar(k); return k }
+    knob.position.set(w, .01 - sel.e, d); const k = size(knob, 13 * px), o = Math.max(.08, k * 1.15); knob.position.set(w + o, .01 - sel.e, d + o)
+    for (const c of arrows) {
+      c.g.visible = !(c.a === 2 && CATALOG[sel.t].flat); const y = c.a === 2 ? sel.h : sel.h / 2
+      c.g.position.set(c.dir.x * w, y, c.dir.z * d); const s = size(c.g, 8.5 * px); c.g.position.addScaledVector(c.dir, s * 1.9)
+    }
+    mark.updateMatrixWorld()
   }
-  disc.onBeforeRender = () => { if (sel) scaleKnob() }
   function select(it) {
     if (sel !== it) { sel = it; if (it) { if (!CATALOG[it.t].used.includes(slot)) slot = CATALOG[it.t].used[0]; numbers(); finishes() } }
-    panels(); outline(); wake()
+    panels(); outline(); hot(null); wake()
   }
   function panels() { document.body.classList.toggle('editing', on); tray.hidden = !on || (narrow() && !!sel); card.hidden = !on || !sel; $('undo').hidden = $('redo').hidden = !on; $('furnish').setAttribute('aria-pressed', on) }
   function toggle(v = !on) { if (!floors.lower) return; on = v; if (on) fillTray(); select(null); app.toggled(on) }
@@ -341,9 +401,13 @@ export function createEditor(app) {
   }, true)
 
   return {
+    frame,
     get on() { return on }, get selected() { return !!sel },
     insets: () => !on ? { l: 0, r: 0, b: 0 } : narrow() ? { l: 0, r: 0, b: 236 } : { l: 250, r: 250, b: 0 },
-    hover(e) { if (!on) return null; if (drag) return 'grabbing'; const h = hit(e); return h ? 'move' : null },
+    hover(e) { if (!on) return null; if (drag) return 'grabbing'; const h = hit(e); hot(h?.arrow ? DIM[h.arrow.a] : null)
+      if (h?.arrow) { const p = h.arrow.g.getWorldPosition(new THREE.Vector3()), q = p.clone().addScaledVector(h.arrow.dir.clone().applyQuaternion(mark.quaternion), .1).project(camera); p.project(camera)
+        return ['ew-resize', 'nesw-resize', 'ns-resize', 'nwse-resize'][Math.round(mod(Math.atan2((q.y - p.y) * innerHeight, (q.x - p.x) * innerWidth) / Math.PI, 1) * 4) % 4] }
+      return h ? 'move' : null },
     click(e) { if (!on) return false; const h = hit(e); if (h?.it) { select(h.it); return true } if (sel) { select(null); return true } return false },
     blocks(r, far) { const was = [r.near, r.far]; r.far = far - .01; const h = r.intersectObjects(shown().filter(i => !CATALOG[i.t].flat).flatMap(i => i.mesh.filter(m => m.visible)), false).length; [r.near, r.far] = was; return h > 0 },
     fade(f, k, y) {

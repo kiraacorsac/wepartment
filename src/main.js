@@ -276,7 +276,7 @@ renderer.setAnimationLoop(now => {
   }
   walk(dt)
   if (!inside) orbit.update(dt)
-  if (dirty) { dirty = false; renderer.render(scene, camera) }
+  if (dirty) { dirty = false; edit.frame(); renderer.render(scene, camera) }
   if (keys.size) dirty = true
 })
 size()

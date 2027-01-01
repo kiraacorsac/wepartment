@@ -45,20 +45,21 @@ button:disabled{opacity:.35;cursor:default}
 #card{right:20px;top:20px;width:230px;padding:14px;max-height:calc(100% - 104px);overflow:hidden auto;display:grid;gap:14px}
 .dims{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dims label{display:flex;align-items:center;gap:4px;height:38px;padding-left:7px;border-radius:9px;background:#fff;cursor:text}
-.dims label:focus-within{box-shadow:0 0 0 2px var(--ink)}
+.dims label:focus-within,.dims label.hot{box-shadow:0 0 0 2px var(--ink)}
 .dims svg{flex:none;width:26px;height:26px;stroke:#9aa7ab;stroke-width:1.2}.dims svg .k{stroke:var(--ink);stroke-width:2.6}
 #card .dims input{width:100%;min-width:0;height:100%;border:0;background:none;color:inherit;font:500 16px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;outline:none;padding:0 6px 0 0;text-align:right;user-select:text;-webkit-user-select:text}
 .slots{display:flex;align-items:center;gap:10px;height:52px}
 .slots button{padding:0;border:0;background:none;border-radius:50%;cursor:pointer;width:50px;height:50px}.slots #slot-1{width:40px;height:40px}.slots #slot-2{width:30px;height:30px}
 .slots img,#kinds img{width:100%;height:100%;display:block;pointer-events:none}
 :is(.slots,#kinds,#colors) :is([aria-pressed=true],.on){box-shadow:0 0 0 2px #e9eeef,0 0 0 4px var(--ink)}
-#kinds,#colors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;justify-items:center}
-#kinds button{width:38px;height:38px;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
+#kinds,#colors{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;justify-items:center}
+#kinds button{flex:none;width:34px;height:34px;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
 #colors{grid-template-columns:repeat(6,1fr);gap:8px}
 #colors>*{width:26px;height:26px;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px #0002}
 #colors label{background:conic-gradient(#e5484d,#f0c000,#46a758,#3aa0d8,#6e56cf,#e5484d);overflow:hidden;position:relative}
 #colors input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .acts{display:flex;justify-content:space-between}
+#size{position:fixed;left:0;top:0;z-index:4;pointer-events:none;padding:5px 9px;border-radius:8px;background:var(--ink);color:#fff;font:500 14px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 #ghost{position:fixed;left:0;top:0;width:72px;height:72px;z-index:5;pointer-events:none}
 @media (max-width:759px){
 .editing{--lift:236px}
@@ -74,7 +75,7 @@ nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px))!important}
 .dims label{flex-direction:column;height:52px;gap:0;padding:3px 2px 0}.dims svg{width:22px;height:22px}#card .dims input{text-align:center;padding:0}
 .slots{height:44px;grid-area:s}.slots #slot-0{width:42px;height:42px}.slots #slot-1{width:35px;height:35px}.slots #slot-2{width:28px;height:28px}
 .acts{gap:6px;grid-area:a}#card .acts button{width:40px;height:40px}
-#kinds{grid-area:k;grid-template-columns:repeat(8,1fr);gap:4px}#kinds button{width:32px;height:32px}
+#kinds{grid-area:k;display:flex;gap:10px;overflow:auto hidden;margin:-4px -12px;padding:4px 12px;scrollbar-width:none}#kinds button{width:36px;height:36px}
 #colors{grid-area:c;grid-template-columns:repeat(17,1fr);gap:0}#colors>*{width:18px;height:28px;border-radius:6px}
 }
 [hidden]{display:none!important}
@@ -111,6 +112,7 @@ nav{bottom:calc(20px + env(safe-area-inset-bottom) + var(--lift,0px))!important}
 </div>
 </section>
 <img id="ghost" alt="" hidden>
+<output id="size" hidden></output>
 <script type="module" src="app.js"></script>
 </body>
 </html>
